@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  db:
+    image: ankane/pgvector:latest
+    container_name: diagnostics_db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+      POSTGRES_DB: diagnostics_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/db:/docker-entrypoint-initdb.d
+    networks:
+      - project1_network
+
+  mcp_server:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.mcp
+    container_name: mcp_server
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_URL=postgresql+psycopg2://admin:admin@db:5432/diagnostics_db
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY}
+    depends_on:
+      - db
+    networks:
+      - project1_network
+  
+  backend:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.api
+    container_name: backend
+    ports:
+      - "8083:8083"
+    environment:
+      - DB_URL=postgresql+psycopg2://admin:admin@db:5432/diagnostics_db
+    depends_on:
+      - db
+      - mcp_server
+    networks:
+      - project1_network
+
+  ui:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile.ui
+    container_name: frontend
+    ports:
+      - "8085:8085"
+    environment:
+      - DB_URL=postgresql+psycopg2://admin:admin@db:5432/diagnostics_db
+      - API_URL=localhost:8083/api/v1
+    depends_on:
+      - db
+      - mcp_server
+      - backend
+    networks:
+      - project1_network
+
+volumes:
+  postgres_data:
+
+networks:
+  project1_network:
+    driver: bridge
